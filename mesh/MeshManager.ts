@@ -2,6 +2,7 @@ import { MeshMessage, MeshPeer, MeshStatus, MessageCallback, PeerCallback, Statu
 import { BluetoothHandler } from './BluetoothHandler';
 import { WiFiHandler } from './WiFiHandler';
 import { MessageRouter } from './MessageRouter';
+import { HybridMeshService } from '../services/HybridMeshService';
 
 /**
  * MeshManager - Main controller for the mesh communication system
@@ -10,15 +11,19 @@ export class MeshManager {
   private bluetoothHandler: BluetoothHandler;
   private wifiHandler: WiFiHandler;
   private messageRouter: MessageRouter;
+  private hybridMesh: HybridMeshService;
   private deviceId: string;
-  
+
   private isInitialized = false;
   private discoveryActive = false;
-  
+
   // Callbacks
   private messageCallback?: MessageCallback;
   private peerCallback?: PeerCallback;
   private statusCallback?: StatusCallback;
+
+  // Peer management
+  private connectedPeers: MeshPeer[] = [];
 
   // Auto-discovery settings
   private discoveryInterval?: any;
@@ -29,21 +34,18 @@ export class MeshManager {
     this.bluetoothHandler = new BluetoothHandler();
     this.wifiHandler = new WiFiHandler();
     this.messageRouter = new MessageRouter(deviceId);
+    this.hybridMesh = HybridMeshService.getInstance();
   }
 
   /**
    * Initialize the mesh network system
    */
   async initMesh(): Promise<MeshStatus> {
-    console.log('Initializing mesh network...');
+    console.log('Initializing hybrid mesh network...');
 
     try {
-      // Initialize communication handlers
-      const bluetoothReady = await this.bluetoothHandler.initialize();
-      const wifiReady = await this.wifiHandler.initialize();
-
-      // Initialize message router
-      this.messageRouter.initialize(this.bluetoothHandler, this.wifiHandler);
+      // Initialize only HybridMeshService for real BLE + WiFi Direct communication
+      await this.hybridMesh.initialize(this.deviceId, `Device-${this.deviceId.slice(-4)}`);
 
       // Set up callbacks
       this.setupCallbacks();
@@ -51,18 +53,18 @@ export class MeshManager {
       this.isInitialized = true;
 
       const status: MeshStatus = {
-        bluetooth: bluetoothReady,
-        wifi: wifiReady,
+        bluetooth: true, // Will be determined by HybridMeshService
+        wifi: true,      // Will be determined by HybridMeshService
         isConnected: false,
         activePeers: 0,
       };
 
-      console.log('Mesh network initialized:', status);
+      console.log('Hybrid mesh network initialized successfully');
       this.notifyStatusUpdate(status);
 
       return status;
     } catch (error) {
-      console.error('Failed to initialize mesh network:', error);
+      console.error('Failed to initialize hybrid mesh network:', error);
       throw error;
     }
   }
@@ -76,33 +78,21 @@ export class MeshManager {
     }
 
     if (this.discoveryActive) {
-      return this.messageRouter.getAllPeers();
+      console.log('Discovery already active');
+      return [];
     }
 
-    console.log('Starting device discovery...');
+    console.log('Starting hybrid mesh discovery...');
     this.discoveryActive = true;
 
     try {
-      // Start discovery on both channels
-      const bluetoothPromise = this.bluetoothHandler.startDiscovery().catch(error => {
-        console.warn('Bluetooth discovery failed:', error);
-      });
-
-      const wifiPromise = this.wifiHandler.startDiscovery().catch(error => {
-        console.warn('Wi-Fi discovery failed:', error);
-      });
-
-      await Promise.allSettled([bluetoothPromise, wifiPromise]);
-
-      // Set up periodic discovery
-      this.startPeriodicDiscovery();
-
-      const peers = this.messageRouter.getAllPeers();
-      console.log('Discovery started, found', peers.length, 'peers');
+      // Use only HybridMeshService for real device discovery
+      await this.hybridMesh.joinMesh();
       
-      return peers;
+      console.log('Hybrid mesh discovery started successfully');
+      return [];
     } catch (error) {
-      console.error('Failed to start discovery:', error);
+      console.error('Failed to start hybrid mesh discovery:', error);
       this.discoveryActive = false;
       throw error;
     }
@@ -167,7 +157,7 @@ export class MeshManager {
     });
 
     const results = await Promise.allSettled(connectionPromises);
-    const successCount = results.filter(result => 
+    const successCount = results.filter(result =>
       result.status === 'fulfilled' && result.value === true
     ).length;
 
@@ -188,18 +178,31 @@ export class MeshManager {
       throw new Error('Mesh network not initialized');
     }
 
-    console.log('Sending message:', { mode, targetPeerId, payloadLength: payload.length });
+    console.log('Sending message via hybrid mesh:', { mode, targetPeerId, payloadLength: payload.length });
 
     try {
-      const success = await this.messageRouter.sendMessage(mode, payload, targetPeerId);
-      
+      // Send only via HybridMeshService for real device communication
+      const message: MeshMessage = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        from: this.deviceId,
+        to: targetPeerId || 'all',
+        mode,
+        timestamp: Date.now(),
+        payload,
+        ack: false,
+      };
+
+      const success = await this.hybridMesh.sendMessage(message);
+
       if (!success) {
-        console.warn('Message send failed - no active connections');
+        console.warn('Hybrid mesh message send failed - no active connections');
+      } else {
+        console.log('Message sent successfully via hybrid mesh:', message.id);
       }
 
       return success;
     } catch (error) {
-      console.error('Failed to send message:', error);
+      console.error('Failed to send hybrid mesh message:', error);
       return false;
     }
   }
@@ -209,7 +212,8 @@ export class MeshManager {
    */
   onMessageReceived(callback: MessageCallback): void {
     this.messageCallback = callback;
-    this.messageRouter.setMessageCallback(callback);
+    // Only use HybridMeshService callbacks (setupCallbacks already handles this)
+    console.log('Message callback registered for hybrid mesh');
   }
 
   /**
@@ -231,7 +235,7 @@ export class MeshManager {
    */
   getStatus(): MeshStatus {
     const connectedPeers = this.messageRouter.getConnectedPeers();
-    
+
     return {
       bluetooth: this.bluetoothHandler ? true : false,
       wifi: this.wifiHandler ? true : false,
@@ -257,12 +261,21 @@ export class MeshManager {
   /**
    * Get mesh statistics
    */
-  getStats() {
+  async getStats() {
+    const routerStats = this.messageRouter.getStats();
+    const hybridStats = await this.hybridMesh.getStats();
+    
     return {
-      ...this.messageRouter.getStats(),
+      ...routerStats,
+      ...hybridStats,
       isInitialized: this.isInitialized,
       discoveryActive: this.discoveryActive,
       deviceId: this.deviceId,
+      // Ensure compatibility with MeshDemo expectations
+      totalPeers: hybridStats.totalPeers || 0,
+      connectedPeers: hybridStats.bleConnections + hybridStats.wifiConnections || 0,
+      cache: { size: hybridStats.queuedMessages || 0 },
+      pendingAcks: 0, // Not implemented in hybrid mesh yet
     };
   }
 
@@ -271,7 +284,7 @@ export class MeshManager {
    */
   async disconnectPeer(peerId: string): Promise<void> {
     const peer = this.messageRouter.getAllPeers().find(p => p.id === peerId);
-    
+
     if (!peer) {
       console.warn('Peer not found:', peerId);
       return;
@@ -295,13 +308,26 @@ export class MeshManager {
    * Setup internal callbacks
    */
   private setupCallbacks(): void {
-    // Set up peer update callbacks
-    this.bluetoothHandler.setPeerCallback((peers) => {
-      this.handlePeerUpdate();
+    // Set up hybrid mesh callbacks for BLE + WiFi Direct communication
+    this.hybridMesh.setMessageCallback((message) => {
+      console.log('Received hybrid mesh message:', message.id, 'from:', message.from);
+      if (this.messageCallback) {
+        this.messageCallback(message);
+      }
     });
 
-    this.wifiHandler.setPeerCallback((peers) => {
-      this.handlePeerUpdate();
+    this.hybridMesh.setPeerCallback((peers: MeshPeer[]) => {
+      console.log('Hybrid mesh peers updated:', peers.length);
+      // Update internal peer list
+      this.connectedPeers = peers.filter(p => p.status === 'connected');
+      
+      // Notify UI
+      if (this.peerCallback) {
+        this.peerCallback(peers);
+      }
+      
+      // Update status
+      this.updateAndNotifyStatus();
     });
   }
 
@@ -310,7 +336,7 @@ export class MeshManager {
    */
   private handlePeerUpdate(): void {
     const allPeers = this.messageRouter.getAllPeers();
-    
+
     if (this.peerCallback) {
       this.peerCallback(allPeers);
     }
@@ -347,7 +373,7 @@ export class MeshManager {
     this.discoveryInterval = setInterval(async () => {
       if (this.discoveryActive) {
         console.log('Periodic discovery scan...');
-        
+
         try {
           await Promise.allSettled([
             this.bluetoothHandler.startDiscovery(),
@@ -376,6 +402,9 @@ export class MeshManager {
 
     // Cleanup router
     this.messageRouter.cleanup();
+
+    // Leave hybrid mesh
+    await this.hybridMesh.leaveMesh();
 
     this.isInitialized = false;
     console.log('Mesh network cleanup complete');

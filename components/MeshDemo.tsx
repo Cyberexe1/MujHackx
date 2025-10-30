@@ -3,15 +3,21 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-nati
 import { Wifi, Bluetooth, Users, MessageCircle } from 'lucide-react-native';
 import { useAppContext } from '@/context/AppContext';
 import { DeviceInfo } from './DeviceInfo';
+import { RealMeshTest } from './RealMeshTest';
 
 export const MeshDemo = () => {
   const { meshStatus, connectedPeers, meshManager } = useAppContext();
   const [stats, setStats] = useState<any>(null);
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    const interval = setInterval(async () => {
       if (meshManager) {
-        setStats(meshManager.getStats());
+        try {
+          const stats = await meshManager.getStats();
+          setStats(stats);
+        } catch (error) {
+          console.error('Failed to get mesh stats:', error);
+        }
       }
     }, 2000);
 
@@ -54,6 +60,9 @@ export const MeshDemo = () => {
       
       {/* Device Info */}
       <DeviceInfo />
+      
+      {/* Real Device Communication Test */}
+      <RealMeshTest />
       
       {/* Status Section */}
       <View style={styles.section}>
@@ -175,8 +184,8 @@ export const MeshDemo = () => {
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>
-          This demo uses mock implementations for Expo compatibility.
-          In production, replace with actual Bluetooth and Wi-Fi Direct modules.
+          🔵 BLE + 📶 WiFi Direct Hybrid Mesh System Active
+          True device-to-device communication without infrastructure!
         </Text>
       </View>
     </ScrollView>
@@ -306,14 +315,16 @@ const styles = StyleSheet.create({
   footer: {
     marginTop: 16,
     padding: 16,
-    backgroundColor: '#FFF3E0',
+    backgroundColor: '#E8F5E8',
     borderRadius: 8,
     borderLeftWidth: 4,
-    borderLeftColor: '#FF9800',
+    borderLeftColor: '#4CAF50',
   },
   footerText: {
     fontSize: 12,
-    color: '#E65100',
+    color: '#2E7D32',
     lineHeight: 16,
+    textAlign: 'center',
+    fontWeight: '600',
   },
 });

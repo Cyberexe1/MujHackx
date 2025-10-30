@@ -12,9 +12,10 @@ export default function TabLayout() {
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
           borderTopColor: '#E0E0E0',
-          paddingBottom: 8,
+          paddingBottom: 18,
           paddingTop: 8,
-          height: 60,
+          height: 70,
+          marginBottom: 10,
         },
       }}
     >

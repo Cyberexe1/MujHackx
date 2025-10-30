@@ -12,7 +12,7 @@ export interface MeshPeer {
   id: string;
   name: string;
   address: string;
-  type: 'bluetooth' | 'wifi';
+  type: 'bluetooth' | 'wifi' | 'tcp';
   status: 'discovered' | 'connecting' | 'connected' | 'disconnected';
   lastSeen: number;
 }
@@ -26,7 +26,7 @@ export interface MeshStatus {
 
 export interface ConnectionInfo {
   id: string;
-  type: 'bluetooth' | 'wifi';
+  type: 'bluetooth' | 'wifi' | 'tcp';
   socket?: any;
   lastActivity: number;
 }
